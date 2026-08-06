@@ -1,9 +1,9 @@
 import os
 import re
 import time
+import requests
 import telebot
 from telebot.types import InlineKeyboardMarkup, InlineKeyboardButton
-import yt_dlp
 
 TOKEN = "7102965557:AAEa-7M_FpCAaj8BCWlupaYmI4VCJcSmdMY"
 OWNER_ID = 6281986624
@@ -12,6 +12,9 @@ bot = telebot.TeleBot(TOKEN)
 user_urls = {}
 feedback_map = {}
 CAPTION_FOOTER = "\n\n🆘 Если есть проблемы, пишите владельцу: @Mrfaxxx"
+
+# Список рабочих инстансов Cobalt API
+COBALT_API = "https://api.cobalt.tools/api/json"
 
 @bot.message_handler(commands=['start', 'help'])
 def send_welcome(message):
@@ -77,7 +80,7 @@ def handle_owner_reply(message):
 @bot.message_handler(func=lambda message: message.text and message.text.startswith('http'))
 def handle_link(message):
     chat_id = message.chat.id
-    url = message.text
+    url = message.text.strip()
     
     if 'youtube.com' in url or 'youtu.be' in url:
         user_urls[chat_id] = url 
@@ -91,7 +94,7 @@ def handle_link(message):
         bot.reply_to(message, "⚙️ *Это YouTube! Выберите формат:*", reply_markup=markup, parse_mode='Markdown')
     else:
         status_msg = bot.reply_to(message, "🔄 *Скачиваю в максимальном качестве...*", parse_mode='Markdown')
-        download_and_send(chat_id, url, 'bestvideo+bestaudio/best/best', False, status_msg.message_id, message.message_id)
+        download_via_cobalt(chat_id, url, "max", False, status_msg.message_id, message.message_id)
 
 @bot.callback_query_handler(func=lambda call: call.data.startswith('q_'))
 def handle_format_selection(call):
@@ -105,94 +108,92 @@ def handle_format_selection(call):
     bot.answer_callback_query(call.id)
     bot.edit_message_text("🔄 *Скачиваю и обрабатываю...*", chat_id=chat_id, message_id=call.message.message_id, parse_mode='Markdown')
     
+    quality = "max"
     is_audio = False
+    
     if call.data == 'q_max':
-        format_str = 'bestvideo+bestaudio/best'
+        quality = "max"
     elif call.data == 'q_1080':
-        format_str = 'bestvideo[height<=1080]+bestaudio/best[height<=1080]/best'
+        quality = "1080"
     elif call.data == 'q_480':
-        format_str = 'bestvideo[height<=480]+bestaudio/best[height<=480]/best'
+        quality = "480"
     elif call.data == 'q_audio':
-        format_str = 'bestaudio/best'
         is_audio = True
 
-    download_and_send(chat_id, url, format_str, is_audio, call.message.message_id, call.message.message_id)
+    download_via_cobalt(chat_id, url, quality, is_audio, call.message.message_id, call.message.message_id)
 
-def download_and_send(chat_id, url, format_str, is_audio, status_msg_id, reply_to_id):
-    base_filename = f"temp_{chat_id}_{status_msg_id}"
-    
-    ydl_opts = {
-        'outtmpl': f"{base_filename}.%(ext)s",
-        'format': format_str,
-        'quiet': True,
-        'no_warnings': True,
+def download_via_cobalt(chat_id, url, quality, is_audio, status_msg_id, reply_to_id):
+    headers = {
+        "Accept": "application/json",
+        "Content-Type": "application/json"
     }
     
-    if is_audio:
-        ydl_opts['postprocessors'] = [{
-            'key': 'FFmpegExtractAudio',
-            'preferredcodec': 'mp3',
-            'preferredquality': '192',
-        }]
-    else:
-        ydl_opts['merge_output_format'] = 'mp4'
-
+    payload = {
+        "url": url,
+        "vQuality": quality,
+        "isAudioOnly": is_audio
+    }
+    
     try:
-        with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-            ydl.download([url])
-            
-        final_file = None
-        for f in os.listdir('.'):
-            if f.startswith(base_filename):
-                final_file = f
-                break
+        response = requests.post(COBALT_API, json=payload, headers=headers, timeout=20)
+        data = response.json()
+        
+        file_url = None
+        if data.get("status") in ["redirect", "stream", "tunnel"]:
+            file_url = data.get("url")
+        elif data.get("status") == "picker":
+            # Выбираем первый файл из галереи
+            picker = data.get("picker", [])
+            if picker:
+                file_url = picker[0].get("url")
                 
-        if not final_file:
-            raise Exception("Файл не найден.")
+        if not file_url:
+            raise Exception(f"Не удалось получить файл. Ответ: {data.get('text', 'Ошибка API')}")
             
-        file_size_mb = os.path.getsize(final_file) / (1024 * 1024)
+        bot.edit_message_text("📤 *Отправляю медиа в Telegram...*", chat_id=chat_id, message_id=status_msg_id, parse_mode='Markdown')
+        
+        # Скачиваем файл на диск
+        file_req = requests.get(file_url, stream=True, timeout=60)
+        ext = "mp3" if is_audio else "mp4"
+        temp_filename = f"temp_{chat_id}_{status_msg_id}.{ext}"
+        
+        with open(temp_filename, 'wb') as f:
+            for chunk in file_req.iter_content(chunk_size=8192):
+                f.write(chunk)
+                
+        file_size_mb = os.path.getsize(temp_filename) / (1024 * 1024)
         
         if file_size_mb > 50:
             bot.edit_message_text(
-                f"⚠️ *Файл слишком большой ({file_size_mb:.1f} МБ).*\nTelegram разрешает ботам отправлять файлы до 50 МБ.",
+                f"⚠️ *Файл слишком большой ({file_size_mb:.1f} МБ).*\nTelegram разрешает отправлять ботам файлы до 50 МБ.",
                 chat_id=chat_id,
                 message_id=status_msg_id,
                 parse_mode='Markdown'
             )
         else:
-            bot.edit_message_text(f"📤 *Отправляю файл...* ({file_size_mb:.1f} МБ)", chat_id=chat_id, message_id=status_msg_id, parse_mode='Markdown')
-            
-            ext = final_file.split('.')[-1].lower()
-            with open(final_file, 'rb') as f_obj:
+            with open(temp_filename, 'rb') as f_obj:
                 if is_audio:
                     bot.send_audio(chat_id, f_obj, caption="🎵 *Ваш трек!*" + CAPTION_FOOTER, reply_to_message_id=reply_to_id)
-                elif ext in ['jpg', 'jpeg', 'png', 'webp']:
-                    bot.send_photo(chat_id, f_obj, caption="🖼 *Ваше фото в максимальном качестве!*" + CAPTION_FOOTER, reply_to_message_id=reply_to_id)
                 else:
-                    bot.send_video(chat_id, f_obj, caption="🎥 *Ваше видео!*" + CAPTION_FOOTER, reply_to_message_id=reply_to_id)
+                    bot.send_video(chat_id, f_obj, caption="🎥 *Ваше медиа!*" + CAPTION_FOOTER, reply_to_message_id=reply_to_id)
             
             bot.delete_message(chat_id, status_msg_id)
+            
+        if os.path.exists(temp_filename):
+            os.remove(temp_filename)
 
     except Exception as e:
         print(f"Ошибка: {e}")
         bot.edit_message_text(
-            f"❌ *Ошибка скачивания.* Возможно, ссылка некорректная, приватная или недоступна.\n{CAPTION_FOOTER.strip()}",
+            f"❌ *Ошибка скачивания.* Возможно, ссылка некорректная или приватная.\n{CAPTION_FOOTER.strip()}",
             chat_id=chat_id,
             message_id=status_msg_id,
             parse_mode='Markdown'
         )
-        
-    finally:
-        for f in os.listdir('.'):
-            if f.startswith(base_filename):
-                try:
-                    os.remove(f)
-                except:
-                    pass
 
 if __name__ == "__main__":
     bot.remove_webhook()
-    print("🚀 Финальный бот запущен на сервере!")
+    print("🚀 Бот на Cobalt API запущен!")
     
     while True:
         try:
@@ -200,4 +201,3 @@ if __name__ == "__main__":
         except Exception as e:
             print(f"Сбой: {e}, переподключение...")
             time.sleep(3)
-          
