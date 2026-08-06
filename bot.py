@@ -1,9 +1,11 @@
 import os
 import re
 import time
+import threading
 import requests
 import telebot
 from telebot.types import InlineKeyboardMarkup, InlineKeyboardButton
+from http.server import HTTPServer, BaseHTTPRequestHandler
 
 TOKEN = "7102965557:AAEa-7M_FpCAaj8BCWlupaYmI4VCJcSmdMY"
 OWNER_ID = 6281986624
@@ -15,6 +17,24 @@ CAPTION_FOOTER = "\n\n🆘 Если есть проблемы, пишите вл
 
 # Список рабочих инстансов Cobalt API
 COBALT_API = "https://api.cobalt.tools/api/json"
+
+# --- ЗАГЛУШКА ДЛЯ RENDER (чтобы порт был открыт) ---
+class HealthCheckHandler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(200)
+        self.end_headers()
+        self.wfile.write(b"Bot is alive!")
+    def log_message(self, format, *args):
+        pass
+
+def run_web_server():
+    port = int(os.environ.get("PORT", 10000))
+    server = HTTPServer(("0.0.0.0", port), HealthCheckHandler)
+    server.serve_forever()
+
+# Запускаем веб-сервер в фоновом потоке
+threading.Thread(target=run_web_server, daemon=True).start()
+# --------------------------------------------------
 
 @bot.message_handler(commands=['start', 'help'])
 def send_welcome(message):
@@ -142,7 +162,6 @@ def download_via_cobalt(chat_id, url, quality, is_audio, status_msg_id, reply_to
         if data.get("status") in ["redirect", "stream", "tunnel"]:
             file_url = data.get("url")
         elif data.get("status") == "picker":
-            # Выбираем первый файл из галереи
             picker = data.get("picker", [])
             if picker:
                 file_url = picker[0].get("url")
@@ -152,7 +171,6 @@ def download_via_cobalt(chat_id, url, quality, is_audio, status_msg_id, reply_to
             
         bot.edit_message_text("📤 *Отправляю медиа в Telegram...*", chat_id=chat_id, message_id=status_msg_id, parse_mode='Markdown')
         
-        # Скачиваем файл на диск
         file_req = requests.get(file_url, stream=True, timeout=60)
         ext = "mp3" if is_audio else "mp4"
         temp_filename = f"temp_{chat_id}_{status_msg_id}.{ext}"
@@ -201,3 +219,4 @@ if __name__ == "__main__":
         except Exception as e:
             print(f"Сбой: {e}, переподключение...")
             time.sleep(3)
+            
