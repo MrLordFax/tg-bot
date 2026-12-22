@@ -1,0 +1,22 @@
+{
+  "name": "media-bot-tgcloud",
+  "version": "1.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "status": "tgcloud status",
+    "deploy": "tgcloud push",
+    "build:mobile": "node scripts/build-mobile.mjs",
+    "check:mobile": "node scripts/build-mobile.mjs --check"
+  },
+  "devDependencies": {
+    "@tgcloud/cli": "0.3.0",
+    "terser": "5.51.4"
+  },
+  "license": "SEE LICENSE IN LICENSE",
+  "description": "Telegram Serverless bot for saving permitted media from public posts"
+}

@@ -1,0 +1,11 @@
+.tgcloud/
+node_modules/
+.env*
+__pycache__/
+*.pyc
+.venv/
+*.log
+.DS_Store
+*.mp4
+*.webm
+*.zip

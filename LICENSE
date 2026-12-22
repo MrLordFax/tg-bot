@@ -1,0 +1,35 @@
+MediaBot — условия бесплатного использования
+Copyright (c) 2026 MrLordFax
+
+Можно бесплатно скачать MediaBot, сделать копии, необходимые для установки,
+настроить и запустить собственного бота для бесплатного использования.
+Можно разместить код в своём закрытом окружении исполнения, включая
+Telegram Serverless. Разрешение охватывает настройку параметров,
+необходимых для запуска.
+
+Это разрешение не включает продажу, платное предоставление доступа,
+сублицензирование, распространение копий или публикацию изменённых
+версий. Для таких действий требуется отдельное разрешение правообладателя.
+
+Эти условия не ограничивают права, предоставленные применимым законом
+или условиями GitHub, включая просмотр и создание форков в рамках GitHub.
+Условия GitHub — https://docs.github.com/en/site-policy/github-terms/github-terms-of-service#d-user-generated-content
+
+Условия относятся к коду и документации MediaBot. У сторонних зависимостей
+свои лицензии. Права на загружаемые материалы не предоставляются.
+
+
+MediaBot — free download and operation
+
+You may download MediaBot at no charge, make the copies needed for
+installation, configure it and run your own bot for free use. You may
+deploy it to your own private runtime, including Telegram Serverless.
+
+This permission does not include selling copies, charging for access,
+sublicensing, redistributing copies or publishing modified versions.
+Those uses require separate permission from the rights holder.
+
+This notice does not limit rights under applicable law or the GitHub
+Terms of Service, including viewing and forking within GitHub. It applies
+to the MediaBot code and documentation. Third-party dependencies retain
+their own licenses. No rights to downloaded media are granted.
