@@ -1,0 +1,1 @@
+import{api as t,fetch as c,InputFile as o,cache as r,kv as a}from"sdk";import{makeBot as e}from"../lib/bot.js";export default async function(i){return e({api:t,fetch:c,InputFile:o,cache:r,kv:a}).callback(i)}
