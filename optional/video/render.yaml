@@ -1,0 +1,9 @@
+services:
+  - type: web
+    name: private-media-helper
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: MEDIA_SECRET
+        generateValue: true
