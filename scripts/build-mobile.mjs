@@ -8,7 +8,7 @@ process.chdir(fileURLToPath(new URL('..', import.meta.url)))
 const check = process.argv.includes('--check')
 const page = 'MediaBot_Setup.html'
 let html = await readFile(page, 'utf8')
-const files = ['lib/sources.js', 'lib/bot.js', 'handlers/message.js', 'handlers/callback_query.js']
+const files = ['lib/media.js', 'lib/sources.js', 'lib/bot.js', 'handlers/message.js', 'handlers/callback_query.js']
 const generated = new Map()
 const escape = text => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
 for (const file of files) {
