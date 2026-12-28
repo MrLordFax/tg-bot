@@ -1,4 +1,4 @@
-# MediaBot для Telegram
+# MediaBot 1.3 для Telegram
 
 Пришли боту ссылку на открытую публикацию и выбери, что сохранить. Бот умеет отправлять фотографии, видео и альбомы. Фотографию можно запросить файлом, чтобы Telegram не сжимал её повторно.
 
@@ -12,7 +12,7 @@
 <summary>English · Quick start</summary>
 
 1. [Download the ZIP](https://github.com/MrLordFax/tg-bot/archive/refs/heads/main.zip), extract it and open `MediaBot_Setup.html` locally. The page never needs a bot token.
-2. Create a new bot in [@BotFather](https://t.me/BotFather) and enable **Serverless**. Copy the four modules in the order shown below. Use the files in [compact](compact) for the mobile editor.
+2. Create a new bot in [@BotFather](https://t.me/BotFather) and enable **Serverless**. Copy the five files in the order shown below. Use the files in [compact](compact) for the mobile editor.
 3. Open your bot, send `/start`, select English with `/lang`, then send `/test` and tap the video button.
 
 Only download material you own or have permission to save. Instagram, X and Pinterest worked in live tests. YouTube and TikTok video delivery is unreliable. [Free download and operation terms](LICENSE).
@@ -23,7 +23,7 @@ Only download material you own or have permission to save. Instagram, X and Pint
 <summary>O‘zbekcha · Tez boshlash</summary>
 
 1. [ZIP arxivini yuklab ol](https://github.com/MrLordFax/tg-bot/archive/refs/heads/main.zip), uni och va `MediaBot_Setup.html` faylini brauzerda ishga tushir. Bu sahifaga bot tokenini kiritma.
-2. [@BotFather](https://t.me/BotFather) orqali yangi bot yarat va **Serverless** bo‘limini yoq. [compact](compact) papkasidagi to‘rtta modulni quyidagi tartibda saqla.
+2. [@BotFather](https://t.me/BotFather) orqali yangi bot yarat va **Serverless** bo‘limini yoq. [compact](compact) papkasidagi beshta faylni quyidagi tartibda saqla.
 3. O‘z botingga `/start` yubor. `/lang` orqali o‘zbek tilini tanla. `/test` yubor va video tugmasini bos.
 
 Faqat o‘zingga tegishli yoki yuklab olishga ruxsat berilgan materiallarni saqla. YouTube va TikTok videolari har doim ham yuklanmaydi. Botni bepul yuklab olish va ishga tushirish [shartlari](LICENSE).
@@ -32,16 +32,33 @@ Faqat o‘zingga tegishli yoki yuklab olishga ruxsat berilgan materiallarni saql
 
 ## Что можно скачать
 
-Результаты проверки в Telegram 22 декабря 2026 года относятся к конкретным публикациям. Сайт может ограничить доступ к другим файлам.
+Проверка в переписке с ботом 22 и 23 декабря 2026 года охватывает отдельные примеры. Доступность других публикаций может отличаться.
 
-| Площадка | Что удалось проверить |
+| Площадка | Результат и способ загрузки |
 | --- | --- |
-| Instagram | Два Reels со звуком пришли отдельными видео. Бот также умеет разбирать фотографии и карусели. |
-| X | Получены фотография, GIF и JPG в виде документа. |
-| Pinterest | Оригинал изображения получен файлом JPG. |
-| YouTube и Shorts | Работали встроенный просмотр и загрузка обложки. Отдельный MP4 со звуком на проверенных ссылках получить не удалось. |
-| TikTok | Бот нашёл варианты качества, но площадка не отдала видео. |
-| Pixiv, Reddit, Facebook | Разбор публикаций проверен на тестовых данных. Доставка файлов на реальных ссылках не подтверждена. |
+| YouTube, раздел «Публикации» | Ссылка вида `youtube.com/post/…` открывает меню. В одном тесте пришла фотография, в другом все четыре кадра альбома. Для одиночной картинки можно выбрать самый большой доступный файл. |
+| Pixiv | При нажатии двух кнопок подряд Telegram получил и фотографию, и JPG-документ. Для показа в чате бот запрашивает обычный размер с сайта Pixiv, если он доступен. Кнопка «Файлом» использует оригинал, когда он доступен. |
+| Reddit | Для двух коротких ссылок `/r/…/s/…` Telegram показал крупные превью. В Telegram Web оба можно было открыть и скачать кнопкой ↓. Качество превью и состав всей галереи могут отличаться от исходной публикации. По прямой ссылке на картинку `https://i.redd.it/…` «Фото» отправляет её в чат, а «Открыть файл» ведёт к картинке на Reddit. |
+| Instagram | Проверены Reels, альбом из двух фотографий и одиночный пост. Если Instagram показывает только квадратное превью, бот ищет полный кадр во встроенной версии публикации. В тесте для «Файлом» был доступен JPG 4096 × 3296, «Фото» сохранило весь кадр в уменьшенном размере. |
+| X | В чате получены фотография, GIF и JPG в виде документа. |
+| Pinterest | Изображение получено файлом JPG. |
+| YouTube, видео и Shorts | Бот проверяет наличие готового MP4 со звуком. В чате работали встроенный просмотр и загрузка обложки. На трёх проверенных Shorts доступ к самому файлу был ограничен. |
+| TikTok | Проверены варианты качества и отказ в доступе. После отказа бот убирает недоступную кнопку и обновляет исходное сообщение. В проверенном посте не удалось получить отдельное видео. |
+| Facebook | Проверены тестовые данные. Доставка в Telegram не подтверждена. |
+
+## Видео и Shorts
+
+- Пришли ссылку `youtube.com/shorts/…`, `youtu.be/…` или `youtube.com/watch?v=…`. Для ролика длительностью до 180 секунд с одним подходящим MP4 бот сразу пробует отправить его. При нескольких вариантах или большей длительности выбери качество в меню. Длинный ролик тоже может подойти, если он укладывается в лимит. Бот не обрезает видео.
+- Когда YouTube не даёт доступ к файлу, в сообщении может остаться плеер Telegram. Обложку можно запросить отдельно. Если в описании есть одна явная строка вида `Скачать видео: https://…/clip.mp4` с поддерживаемого сайта, кнопка «MP4 из описания» показывает домен. Её нужно нажать отдельно. Этот файл выбрал автор публикации, и его содержимое может отличаться от ролика. Получение файла из описания проверено на тестовых данных.
+- Бот понимает прямые ссылки на отдельные открытые MP4 из коллекций NASA SVS, Blender и Wikimedia Commons, а также тестовый ролик MDN. Доступные домены и пути заданы в [sources.js](tgcloud/lib/sources.js). Бот не обращается к произвольным сайтам из описания.
+- [Telegram Bot API](https://core.telegram.org/bots/api#sending-files) принимает до 20 МБ при отправке видео по URL и до 50 МБ при загрузке файла. Для одиночного MP4 бот ограничивает загрузку 50 000 000 байт. [Telegram Serverless](https://core.telegram.org/bots/serverless/) ограничивает один HTTP-ответ 30 МБ. Для крупных видео нужен сервер, который отдаёт файл по частям через HTTP Range. При сбое передачи прямого файла можно открыть «Публикация».
+- В локальном тесте сервис отдал MP4 на 29 948 713 байт за три запроса. Трёхминутный MP4 с техническим блоком `free` для проверки точного предела в 50 000 000 байт потребовал пяти запросов. Оба восстановленных файла совпали с исходниками побайтно. В чате пришёл пятисекундный ролик по команде `/test`. Доставка большого MP4 в Telegram не подтверждена.
+
+## Обновление с 1.1 или 1.2
+
+В **Library** сначала создай `media`, затем обнови `sources` и `bot`. Сохрани прежние настройки владельца, личного режима и дополнительных сервисов. Действующие обработчики менять не требуется. Пришли публикацию заново, чтобы получить обновлённые кнопки.
+
+В переносимой копии ID владельца равен нулю, доступ открыт, дополнительные сервисы выключены. В неё не входят токены, личные сообщения и журналы. В рабочей установке могут быть индивидуальные фильтры старых обновлений. В архиве обработчики предназначены для чистой установки.
 
 Используй свои материалы или те, которые разрешено скачивать. Бот не входит в аккаунты соцсетей. Закрытые публикации и материалы с обнаруженными возрастными ограничениями не поддерживаются.
 
@@ -56,10 +73,11 @@ Faqat o‘zingga tegishli yoki yuklab olishga ruxsat berilgan materiallarni saql
 
 | Шаг | Раздел | Имя | Код для копирования |
 | --- | --- | --- | --- |
-| 1 | Library | `sources` | [sources.js](compact/lib/sources.js) |
-| 2 | Library | `bot` | [bot.js](compact/lib/bot.js) |
-| 3 | Handlers | `message` | [message.js](compact/handlers/message.js) |
-| 4 | Handlers | `callback_query` | [callback_query.js](compact/handlers/callback_query.js) |
+| 1 | Library | `media` | [media.js](compact/lib/media.js) |
+| 2 | Library | `sources` | [sources.js](compact/lib/sources.js) |
+| 3 | Library | `bot` | [bot.js](compact/lib/bot.js) |
+| 4 | Handlers | `message` | [message.js](compact/handlers/message.js) |
+| 5 | Handlers | `callback_query` | [callback_query.js](compact/handlers/callback_query.js) |
 
 В папке [compact](compact) модули записаны в одну строку для редактора BotFather. Если редактор обрезал текст, попробуй установку с компьютера. В папке [tgcloud](tgcloud) лежат читаемые исходники.
 
@@ -91,13 +109,17 @@ npx tgcloud status
 npx tgcloud diff
 ```
 
-Для входа в CLI используй отдельный токен из **BotFather → Serverless → CLI Access → Access token**. Проверь выбранного бота и список изменений. Для новой установки нужны два модуля и два обработчика. Когда всё готово, выполни команду в той же папке.
+Для входа в CLI используй отдельный токен из **BotFather → Serverless → CLI Access → Access token**. Проверь выбранного бота и список изменений. Для новой установки нужны три модуля и два обработчика. Когда всё готово, выполни команду в той же папке.
 
 ```sh
 npx tgcloud push
 ```
 
 Для назначения владельца при установке с компьютера измени `settings.owner` в своей локальной копии [tgcloud/lib/bot.js](tgcloud/lib/bot.js) и повторно загрузи модуль. Сборка для телефона командой `npm run build:mobile` использует только исходные публичные настройки.
+
+## Проверка кода
+
+Выполни `npm ci`, затем `npm test` и `npm run check:mobile`. В версии 1.3 для бота есть 71 автоматический тест. Для дополнительного сервиса есть ещё 4 теста в [optional/video](optional/video/README.md). Для них не нужен доступ к аккаунту Telegram. После изменений в исходниках команда `npm run build:mobile` обновляет короткие модули и локальную страницу установки.
 
 ## Данные и ограничения
 
