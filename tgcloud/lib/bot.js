@@ -1,3 +1,4 @@
+import {fetchMovie,guidance,transferStatus} from './media.js';
 import { readLink, resolve, demo, labels, allowedMedia, fail } from './sources.js';
 
 // Настройки. При 0 нет администратора. Узнать свой числовой ID можно командой /id.
@@ -10,26 +11,16 @@ export const settings = {
 
 const locales=['ru','en','uz'];
 const words={
-  welcome:[
-    'Пришли ссылку на одну открытую публикацию. Я покажу, что можно сохранить.\n\nИспользуй свои материалы или те, которые разрешено скачивать.',
-    'Send one public post link to see the available files.\n\nOnly save your own media or content you have permission to download.',
-    'Bitta ochiq post havolasini yubor. Qaysi fayllarni saqlash mumkinligini ko‘rsataman.\n\nFaqat o‘zingga tegishli yoki yuklab olishga ruxsat berilgan materiallarni saqla.'
-  ],
-  help:[
-    'Принимаю ссылки на Instagram, YouTube и Shorts, TikTok, X, Pixiv, Pinterest, Reddit и Facebook. Вставь ссылку на пост, а не профиль. Сайты могут не отдавать файлы без входа.\n\n/test — пример видео\n/lang — язык\n/id — твой ID\n/forget — сброс языка и кнопок\n\nДля X передаю номер поста в FxEmbed. Другие ссылки обрабатывает площадка. Кнопки действуют 10 минут. Не присылай пароли или токены.',
-    'Send an Instagram, YouTube or Shorts, TikTok, X, Pixiv, Pinterest, Reddit or Facebook post. Some sites do not provide files without login.\n\n/test — demo video\n/lang — language\n/id — your ID\n/forget — reset language and buttons\n\nX post IDs go to FxEmbed. Other links go to the original site. Buttons last 10 minutes. Never send passwords or tokens.',
-    'Instagram, YouTube yoki Shorts, TikTok, X, Pixiv, Pinterest, Reddit yoki Facebook postini yubor. Ba’zi saytlar akkauntsiz fayl bermaydi.\n\n/test — sinov videosi\n/lang — til\n/id — ID raqaming\n/forget — til va tugmalarni tiklash\n\nX posti ID raqami FxEmbed xizmatiga, boshqa havolalar asl saytga yuboriladi. Tugmalar 10 daqiqa ishlaydi. Parol va token yuborma.'
-  ],
+  ...guidance,
   try:['Проверить на примере','Try a demo','Sinab ko‘rish'],
   how:['Как пользоваться','How to use','Qo‘llanma'],
   lang:['Выбери язык','Choose a language','Tilni tanla'],
   access:['Бот в личном режиме.','Personal access only.','Bot shaxsiy rejimda.'],
-  bad:['Нужна прямая ссылка на публикацию с https://. Скопируй её через «Поделиться».','Send an https:// link to a post. Use Share → Copy link.','Postga https:// havola yubor. Ulashish → Havolani nusxalash.'],
+  bad:['Не узнал ссылку. В посте нажми «Поделиться» → «Копировать ссылку».','Unknown link. Open the post and use Share → Copy link.','Havola tanilmadi. Postni ochib, Ulashish → Havolani nusxalashni tanla.'],
+  rdCard:['Если видишь превью, открой его и нажми ↓. Для отдельного фото пришли ссылку на картинку с i.redd.it.','Open the preview to save it. For a separate photo send an i.redd.it link.','Rasmni ochib saqla. Alohida rasm uchun i.redd.it havolasini yubor.'],
   one:['Пришли одну ссылку за раз.','Send one link at a time.','Bitta havola yubor.'],
   restricted:['Доступ ограничен. Проверь, открывается ли пост без входа.','Access restricted. Check if the post is public.','Kirish cheklangan. Post ochiq ekanini tekshir.'],
   missing:['Страница не отдала файл. Попробуй другую открытую публикацию.','No file was available. Try another public post.','Fayl topilmadi. Boshqa ochiq postni sinab ko‘r.'],
-  yt:['Нет готового MP4 со звуком. Свой ролик можно сохранить через YouTube Studio.','No combined MP4 available. Use YouTube Studio for your own upload.','Ovozli MP4 topilmadi. O‘z videongni YouTube Studio orqali saqlashing mumkin.'],
-  ytFirst:['Если YouTube отдаст MP4 со звуком, здесь появится кнопка загрузки. Свои ролики можно скачать в YouTube Studio.','If YouTube provides an MP4 with audio, a download button will appear here. Use YouTube Studio for your own uploads.','YouTube ovozli MP4 taqdim etsa, yuklash tugmasi shu yerda chiqadi. O‘z videolaringni YouTube Studio orqali yuklab ol.'],
   more:['Показаны первые 20 файлов.','Showing the first 20 files.','Dastlabki 20 ta fayl ko‘rsatilgan.'],
   preview:['Сайт отдал только превью.','The site only shared a preview.','Faqat oldindan ko‘rish rasmi bor.'],
   poster:['Instagram отдал только обложку.','Instagram only provided the cover.','Instagram faqat muqovani berdi.'],
@@ -48,16 +39,6 @@ const words={
   busy:['Уже обрабатываю.','Already working on it.','Tayyorlayapman.'],
   slow:['Слишком много запросов. Подожди минуту.','Too many requests. Try in a minute.','So‘rovlar ko‘p. Bir daqiqa kut.'],
   gone:['Кнопка устарела. Пришли ссылку заново.','Expired. Send the link again.','Vaqti tugadi. Havolani qayta yubor.'],
-  big:['Файл слишком большой для этого режима. Выбери меньшее качество.','Too large for this mode. Try a lower quality.','Fayl juda katta. Pastroq sifatni tanla.'],
-  upload:['Telegram не получил файл. Ссылка могла истечь. Пришли пост ещё раз или выбери другое качество.','Telegram could not get the file. Resend the post or try another quality.','Telegram faylni ololmadi. Postni qayta yubor yoki boshqa sifatni tanla.'],
-  separate:['Не удалось отправить альбом. Нажми на номер файла в меню выше.','Could not send the album. Tap individual numbers above.','Albom yuborilmadi. Yuqoridagi fayl raqamini tanla.'],
-  direct:['Открыть файл','Open file','Faylni ochish'],
-  reset:['Настройки сброшены. Старые кнопки отключены.','Preferences reset. Old buttons are disabled.','Sozlamalar tiklandi. Eski tugmalar o‘chirildi.'],
-  helper:['Дополнительный модуль владельца получит ссылку. Выбери верхнюю границу качества.','The owner’s extra service will get the link. Pick a quality limit.','Havola egasining qo‘shimcha xizmatiga yuboriladi. Sifat chegarasini tanla.'],
-  cap:['До','Up to','Ko‘pi bilan'],
-  wait:['Видео готовится. Проверь через несколько секунд.','Preparing video. Check again in a few seconds.','Video tayyorlanmoqda. Bir necha soniyadan keyin tekshir.'],
-  check:['Проверить готовность','Check video','Tekshirish'],
-  service:['Дополнительный модуль недоступен. При первом запуске подожди минуту и повтори.','Extra service unavailable. Wait a minute on cold start and retry.','Xizmatga ulanib bo‘lmadi. Bir daqiqadan keyin qayta urin.'],
   stats:['Запросы · Файлы · Из кэша · Ошибки','Requests · Files · Cache hits · Errors','So‘rovlar · Fayllar · Kesh · Xatolar'],
   pause:['Приостановить','Pause','To‘xtatish'],
   resume:['Возобновить','Resume','Davom etish'],
@@ -166,16 +147,19 @@ export function makeBot({api,fetch,kv,cache,InputFile},cfg=settings) {
   async function menu(id,s,t,offset=0,edit) {
     const k=await session(id,s), kb=[];
     const act=(text,what)=>button(text,'m:'+k+':'+what);
+    const direct=s.src.site==='rd' && s.src.url.startsWith('https://i.redd.it/');
     const body=[s.src.shorts?'YouTube Shorts':labels[s.src.site]];
     if (s.preview) body.push(t('preview'));
+    if (s.sent) body.push(t('ytSent'));
     if (s.silent) body.push(t('silent'));
     if (s.more) body.push(t('more'));
     if (s.variants.length) {
+      if (s.failedQuality) body.push(s.failedQuality+' · '+t(s.reason));
       kb.push(...rows(s.variants.map((f,i)=>act('↓ '+nameFor(f,t)+renderSize(f.bytes),'q'+i))));
     } else if (s.items.length===1) {
       const f=s.items[0];
       const row=[act('↓ '+t(f.type),'i0')];
-      if (f.type==='photo') row.push(act(t('file'),'d0'));
+      if (f.type==='photo') row.push(direct?link(t('direct'),f.url):act(t('file'),'d0'));
       kb.push(row);
     } else if (s.items.length) {
       const page=s.items.slice(offset,offset+5);
@@ -184,14 +168,15 @@ export function makeBot({api,fetch,kv,cache,InputFile},cfg=settings) {
       kb.push(page.map((f,i)=>act((f.type==='video'?'▶ ':'▧ ')+(offset+i+1),'i'+(offset+i))));
       if (offset+5<s.items.length) kb.push([act(t('next')+' →','n'+(offset+5))]);
     } else body.push(t(s.reason || (s.src.site==='yt'?'yt':s.src.site==='ig'&&s.cover?'poster':'missing')));
+    if (s.published && s.src.site==='yt') kb.push([act(t('published')+' · '+s.published.host,'publisher')]);
     if (s.cover) kb.push([act(t('cover'),'cover')]);
-    if (!s.reason && allowedHelper(cfg,id,s.src) && !s.job && (!s.items.length || s.preview)) {
+    if ((!s.reason || ['ytFormat','ytBig','ytTransport'].includes(s.reason)) && allowedHelper(cfg,id,s.src) && !s.job && (!s.items.length || s.preview)) {
       body.push(t('helper'));
       kb.push(...rows([360,480,720,1080].map(q=>act(t('cap')+' '+q+'p','h'+q))));
     }
-    if (s.src.site==='yt' && !s.variants.length) kb.push([link('YouTube Studio','https://studio.youtube.com/')]);
-    kb.push([link(t('source'),s.src.url),act('× '+t('close'),'close')]);
-    if(s.src.site==='yt') {
+    if (s.src.site==='yt' && !s.variants.length && !s.reason) kb.push([link('YouTube Studio','https://studio.youtube.com/')]);
+    kb.push([...(direct?[]:[link(t('source'),s.src.url)]),act('× '+t('close'),'close')]);
+    if(s.src.site==='yt' || s.src.site==='tt' && (s.reason==='ttFile'||s.variants.length) || s.reason==='rdCard') {
       const url=s.src.shorts?'https://youtube.com/shorts/'+s.src.id:s.src.url;
       const args={chat_id:id,text:body.join('\n\n'),reply_markup:{inline_keyboard:kb}};
       if (edit) args.message_id=edit;
@@ -210,9 +195,9 @@ export function makeBot({api,fetch,kv,cache,InputFile},cfg=settings) {
     let s;
     try {s=await resolve(src,fetch);}
     catch(e) {
-      if (first && ['restricted','slow'].includes(e.message)) {
+      if (first && e.message!=='missing') {
         await count('errors');
-        s={src,items:[],variants:[],reason:e.message};
+        s={src,items:[],variants:[],reason:['restricted','slow'].includes(e.message)?e.message:'ytUnavailable'};
       } else if (e.message==='missing' && (['yt','ig'].includes(src.site) || allowedHelper(cfg,id,src)))
         s={src,items:[],variants:[]};
       else throw e;
@@ -222,26 +207,59 @@ export function makeBot({api,fetch,kv,cache,InputFile},cfg=settings) {
       if (k && !await cache.get(sessionKey(id,k))) return;
       if(k) await cache.delete(sessionKey(id,k));
     }
+    // Resolve and fetch a short clip in one invocation, while its source
+    // link is fresh. A refused file must not leave a broken quality button.
+    if(first?.message_id && s.seconds<=180 && s.variants.length===1) {
+      try {
+        s.version=(await cache.get('v:'+id))||0;
+        await deliver(id,s,s.variants[0],'q0',t);
+        s.sent=true;
+      } catch(e) {
+        if(e.code===429 || e.code===403)throw e;
+        await count('errors');
+        s.variants=[];
+        s.reason=['ytDenied','ytTransport','ytFormat','ytBig','slow'].includes(e.message)?e.message:'ytUnavailable';
+      }
+    }
     return menu(id,s,t,0,first?.message_id);
   }
-  async function download(src,f,asDoc=false) {
+  async function download(src,f,asDoc=false,single=false,progress) {
     if (!allowedMedia(src.site,f.url)) fail('upload');
-    const lim=f.type==='photo' && !asDoc ? 9500000 : 28000000;
+    const movie=single && f.type==='video';
+    const lim=movie?50000000:f.type==='photo' && !asDoc ? 9500000 : 28000000;
     if (f.bytes>lim) fail('big');
     const ref={px:'https://www.pixiv.net/',tt:'https://www.tiktok.com/',ig:'https://www.instagram.com/'}[src.site];
     const headers=ref?{Referer:ref}:{};
-    const urls=src.site==='tt'?[f.url,...(f.mirrors||[]).slice(0,2)]:[f.url];
-    let r;
-    for(const url of urls) {
-      if (!allowedMedia(src.site,url)) fail('upload');
-      r=await fetch(url,{headers});
-      if (r.url && !allowedMedia(src.site,r.url)) fail('upload');
+    const view=asDoc?f.url:display(src,f);
+    const urls=src.site==='tt'?[f.url,...(f.mirrors||[]).slice(0,2)]:
+      view===f.url?[f.url]:[view,f.url];
+    // Keep the chosen CDN fixed for all subsequent parts of the same file.
+    let selected;
+    const get=async (_,opts)=>{
+      let r;
+      for(const url of selected?[selected]:urls) {
+        if (!allowedMedia(src.site,url)) fail('upload');
+        r=await fetch(url,{headers:{...headers,...opts?.headers}});
+        if (r.url && !allowedMedia(src.site,r.url)) fail('upload');
+        if (r.ok || ![404,410,500,502,503,504].includes(r.status)) {selected=url;break;}
+      }
+      return r;
+    };
+    let bytes;
+    if(movie){
+      try {bytes=await fetchMovie(get,f.url,f.bytes,readBytes,u=>allowedMedia(src.site,u),false,progress);}
+      catch(e){if(e.message==='restricted' && src.site==='tt')fail('ttFile'); throw e;}
+    } else {
+      const r=await get();
       if (r.status===429) fail('slow');
       if ([401,403,451].includes(r.status)) fail(src.site==='tt'?'ttFile':'restricted');
-      if (r.ok || ![404,410,500,502,503,504].includes(r.status)) break;
+      bytes=await readBytes(r,lim);
     }
-    const bytes=await readBytes(r,lim), [ext,type]=sniff(bytes,f.type);
+    const [ext,type]=sniff(bytes,f.type);
     return new InputFile(bytes,src.site+'-'+src.id+'.'+ext,{type});
+  }
+  function display(src,f) {
+    return f.type==='photo' && allowedMedia(src.site,f.display)?f.display:f.url;
   }
   function checkFile(s,f) {
     if (!f || !(allowedMedia(s.src.site,f.url) || (s.job && helperFile(f,cfg.helper)))) fail('gone');
@@ -257,9 +275,10 @@ export function makeBot({api,fetch,kv,cache,InputFile},cfg=settings) {
     const file=refId(res,type);
     if (file) await tryCall(()=>cache.set(fileKey(id,s,index,type),{url:f.url,file},life));
   }
-  async function deliver(id,s,f,index,t,doc=false) {
+  async function deliver(id,s,f,index,t,doc=false,message) {
     checkFile(s,f);
     const type=doc?'document':f.type;
+    const yt=s.src.site==='yt' && type==='video' && !s.job;
     const method={video:'sendVideo',photo:'sendPhoto',document:'sendDocument'}[type];
     const post=file=>api[method]({chat_id:id,[type]:file,...(type==='video'?{supports_streaming:true}:{})});
     const old=await remembered(id,s,f,index,type);
@@ -269,23 +288,36 @@ export function makeBot({api,fetch,kv,cache,InputFile},cfg=settings) {
       catch(e) {if (e.code!==400) throw e;}
       if (result) {await count('cached');await count('files');return;}
     }
-    if (!doc && s.src.site!=='tt' && !(f.bytes>19000000)) {
-      try {result=await post(f.url);}
+    const original=type==='video' && s.src.site==='file' && f.url!==demo;
+    const progress=original && transferStatus(api,id,message,t);
+    if (progress)await progress(0);
+    // Pixiv needs a Referer even for photos. Upload the bytes directly.
+    if (!original && !doc && (!yt || f.bytes>0) && s.src.site!=='px' && (s.src.site!=='tt'||f.publishedDownload) && !(f.bytes>19000000)) {
+      try {result=await post(display(s.src,f));}
       catch(e) {if (e.code!==400) throw e;}
     }
     if (!result) {
       try {
-        if (s.job) fail('upload');
-        result=await post(await download(s.src,f,doc));
+        if (yt || s.job) {
+          await tryCall(()=>api.sendChatAction({chat_id:id,action:'upload_video'}));
+          const allowed=u=>s.job ? u===f.url && helperFile(f,cfg.helper) :
+            allowedMedia('yt',u) && /^https:\/\/(?:[a-z0-9-]+\.)*googlevideo\.com\//i.test(u);
+          const movie=await fetchMovie(fetch,f.url,f.bytes,readBytes,allowed);
+          result=await post(new InputFile(movie,s.src.site+'-'+s.src.id+'.mp4',{type:'video/mp4'}));
+        } else result=await post(await download(s.src,f,doc,true,progress||undefined));
       } catch(e) {
-        if (e.code===429 || ['slow','restricted','ttFile'].includes(e.message)) throw e;
+        if (e.code===429 || e.message==='slow') throw e;
+        if (progress)await progress(-2);
+        if (yt) fail(({big:'ytBig',restricted:'ytDenied',upload:'ytFormat',ytTransport:'ytTransport'})[e.message]||'ytUnavailable');
+        if (['restricted','ttFile'].includes(e.message)) throw e;
         await count('errors');
         const kb=[];
-        if (f.url.length<1800 && s.src.site!=='px') kb.push([link(t('direct'),f.url)]);
+        if (!s.job && f.url.length<1800 && s.src.site!=='px') kb.push([link(t('direct'),f.url)]);
         kb.push([link(t('source'),s.src.url)]);
         return send(id,t(e.message==='big'?'big':'upload'),kb);
       }
     }
+    if (progress)await progress(-1);
     await remember(id,s,f,index,type,result);
     await count('files');
   }
@@ -293,27 +325,35 @@ export function makeBot({api,fetch,kv,cache,InputFile},cfg=settings) {
     const part=s.items.slice(offset,offset+5);
     if (part.length<2) fail('gone');
     const media=[];
-    let hits=0,bytes=0;
+    let hits=0;
     for (let i=0;i<part.length;i++) {
       const f=part[i];
       checkFile(s,f);
       let file=await remembered(id,s,f,'i'+(i+offset),f.type);
       if (file) hits++;
-      else if (s.src.site==='px') {
-        let blob;
-        try { blob=await download(s.src,f); } catch { return send(id,t('separate')); }
+      media.push(asMedia(f.type,file || display(s.src,f)));
+    }
+    async function upload() {
+      let bytes=0;
+      for(let i=0;i<part.length;i++) {
+        if(!String(media[i].media).startsWith('https://')) continue;
+        const blob=await download(s.src,part[i]);
         bytes+=blob.bytes?.length || 9500000;
-        if (bytes>27000000) return send(id,t('separate'));
-        file=blob;
-      } else file=f.url;
-      media.push(asMedia(f.type,file));
+        if(bytes>27000000) fail('separate');
+        media[i]=asMedia(part[i].type,blob);
+      }
+      return api.sendMediaGroup({chat_id:id,media});
     }
     let result;
-    try { result=await api.sendMediaGroup({chat_id:id,media}); }
+    try {
+      if(s.src.site!=='px') {
+        try {result=await api.sendMediaGroup({chat_id:id,media});}
+        catch(e) {if(e.code!==400 || hits===part.length) throw e;}
+      }
+      if(!result) result=await upload();
+    }
     catch (e) {
-      if (e.code!==400) throw e;
-      // Telegram rejected the album. Offer the existing numbered buttons instead of
-      // blindly resending any files after an ambiguous network failure.
+      if (e.code===429 || ['restricted','slow'].includes(e.message)) throw e;
       await count('errors');
       return send(id,t('separate'));
     }
@@ -349,20 +389,38 @@ export function makeBot({api,fetch,kv,cache,InputFile},cfg=settings) {
     const next=checking?k:await session(id,{src:s.src,items:[],variants:[],pending:{job:d.job,cap}});
     return send(id,t('wait'),[[button('↻ '+t('check'),'m:'+next+':check'),button('×','m:'+next+':close')]]);
   }
-  async function handleAction(id,data,t) {
-    const m=/^m:([a-z0-9]{4,25}):(close|cover|check|[aqidnh]\d{1,4})$/.exec(data);
+  async function handleAction(id,data,t,message) {
+    const m=/^m:([a-z0-9]{4,25}):(close|cover|check|publisher|[aqidnh]\d{1,4})$/.exec(data);
     if (!m) fail('gone');
     const [,k,act]=m, key=sessionKey(id,k), s=await cache.get(key);
     if (!s || s.version!==((await cache.get('v:'+id))||0)) fail('gone');
     if (act==='close') {await cache.delete(key);return send(id,t('closed'));}
     if (act==='check' || act[0]==='h') return helper(id,s,k,act,t);
+    if (act==='publisher' && s.src.site==='yt' && s.published) {
+      const src=readLink(s.published.url);
+      if(src.site!=='file'||!src.url.endsWith('.mp4')) fail('gone');
+      return deliver(id,{src,version:s.version},{type:'video',url:src.url},'publisher',t);
+    }
     if (act==='cover' && s.cover) return deliver(id,s,{type:'photo',url:s.cover},'cover',t);
     const i=Number(act.slice(1)), op=act[0];
     if (op==='n' && i<s.items.length) return menu(id,s,t,i);
     if (op==='a') return album(id,s,i,t);
     const f=op==='q'?s.variants[i]:s.items[i];
     if (!f || !['q','i','d'].includes(op) || (op==='d' && f.type!=='photo')) fail('gone');
-    return deliver(id,s,f,act,t,op==='d');
+    try {return await deliver(id,s,f,act,t,op==='d',message);}
+    catch(e) {
+      const denied=s.src.site==='tt' && e.message==='ttFile' ||
+        s.src.site==='yt' && ['ytDenied','ytBig','ytFormat'].includes(e.message);
+      if(!denied || op!=='q' || !message?.message_id)throw e;
+      // Remove only the failed option. The new keyboard gets a fresh session,
+      // so a delayed second tap can never pick a different quality by index.
+      const variants=s.variants.filter(x=>x.url!==f.url);
+      const next={...s,variants,failedQuality:nameFor(f,t),reason:e.message,sent:false};
+      await count('errors');
+      const edited=await menu(id,next,t,0,message.message_id);
+      await cache.delete(key);
+      return edited;
+    }
   }
   async function guarded(id,work) {
     let lang='ru';
@@ -396,7 +454,9 @@ export function makeBot({api,fetch,kv,cache,InputFile},cfg=settings) {
         await cache.set('v:'+id,Date.now(),{ttl:1300});
         return send(id,t('reset'));
       }
-      return request(id,readLink(cmd==='/test'?demo:input),t);
+      const links=(m.entities || m.caption_entities || []).filter(e=>e.type==='text_link').map(e=>e.url);
+      if (m.photo && !links.length && !/https?:\/\//i.test(input)) return send(id,t('noLink'));
+      return request(id,readLink(cmd==='/test'?demo:[input,...links].join(' ')),t);
     });
   }
   async function callback(q) {
@@ -416,9 +476,10 @@ export function makeBot({api,fetch,kv,cache,InputFile},cfg=settings) {
         return welcome(id,k=>msg(lang,k));
       }
       // Deduplicate a double tap without blocking an unrelated post in this chat.
-      const lock='busy:'+id+':'+(/^m:([a-z0-9]{4,25}):/.exec(data)?.[1] || 'menu');
-      if (!await cache.add(lock,q.id,{ttl:50})) fail('busy');
-      try {return await handleAction(id,data,t);}
+      const lock='busy:'+id+':'+(/^m:([a-z0-9]{4,25}):/.exec(data)?.[1] || 'menu')+
+        (/^m:\w+:d\d+$/.test(data)?':doc':'');
+      if (!await cache.add(lock,q.id,{ttl:20})) fail('busy');
+      try {return await handleAction(id,data,t,q.message);}
       finally {if (await cache.get(lock)===q.id) await cache.delete(lock);}
     });
   }

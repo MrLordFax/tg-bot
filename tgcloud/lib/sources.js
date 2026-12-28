@@ -1,7 +1,8 @@
+import {publicVideo,staticPhoto} from './media.js';
 // Only canonical public post URLs go to a source. There is no generic URL fetcher.
 export const demo = 'https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4';
 export const labels = {
-  yt:'YouTube', ig:'Instagram', tt:'TikTok', x:'X', px:'Pixiv',
+  yt:'YouTube', yp:'YouTube', ig:'Instagram', tt:'TikTok', x:'X', px:'Pixiv',
   pin:'Pinterest', rd:'Reddit', fb:'Facebook', file:'Media'
 };
 export const fail = code => { throw new Error(code); };
@@ -10,7 +11,8 @@ const ends = (host, root) => host === root || host.endsWith('.' + root);
 const roots = {
   x:['twimg.com'], ig:['cdninstagram.com','fbcdn.net'], fb:['fbcdn.net'],
   yt:['googlevideo.com','ytimg.com'], px:['pximg.net'], pin:['pinimg.com'],
-  rd:['redd.it','redditmedia.com'], file:['upload.wikimedia.org','interactive-examples.mdn.mozilla.net','developer.mozilla.org'],
+  yp:['yt3.ggpht.com','yt3.googleusercontent.com','yt4.ggpht.com'],
+  rd:['redd.it','redditmedia.com'], file:['assets.science.nasa.gov','download.blender.org','upload.wikimedia.org','interactive-examples.mdn.mozilla.net','developer.mozilla.org'],
   tt:['tiktokcdn.com','tiktokcdn-us.com','tiktokcdn-eu.com','tiktokv.com','tiktok.com','tiktokcdn-in.com','byteoversea.com','ibytedtos.com','muscdn.com','tiktokv.us','tiktokcdn-us.net','tiktokcdn-eu.net']
 };
 
@@ -35,6 +37,11 @@ export function readLink(input) {
   const h = a.host.replace(/^(?:www|mobile|m)\./,''), p = a.path.replace(/\/+$/,'');
   const post = (site,id,link,short=false) => ({ site,id,url:link,short });
   let m;
+  if (h==='youtube.com') {
+    const id=/^\/post\/([\w-]+)$/.exec(p)?.[1] ||
+      (/\/(?:community|posts)$/.test(p) && /(?:^|&)lb=([\w-]+)(?:&|$)/.exec(a.q)?.[1]);
+    if (id && /^Ug[\w-]{16,62}$/.test(id)) return post('yp',id,'https://www.youtube.com/post/'+id);
+  }
   if (h === 'youtu.be' || ['youtube.com','music.youtube.com','youtube-nocookie.com'].includes(h)) {
     const id = h === 'youtu.be' ? p.slice(1) : p === '/watch' ? a.q.match(/(?:^|&)v=([^&]+)/)?.[1]
       : p.match(/^\/(?:shorts|embed|live)\/([\w-]+)$/)?.[1];
@@ -66,11 +73,18 @@ export function readLink(input) {
       && (m = /^\/pin\/(?:[\w-]+--)?(\d{5,24})$/.exec(p)))
     return post('pin',m[1],'https://www.pinterest.com/pin/'+m[1]+'/');
   if (h==='pin.it' && /^\/[\w-]{3,32}$/.test(p)) return post('pin','short','https://pin.it'+p,true);
+  if (a.host==='i.redd.it' && (m=/^\/([a-z0-9]{8,24})\.(?:png|jpe?g|webp)$/i.exec(p)))
+    return post('rd',m[1],'https://i.redd.it'+p);
   if (['old.reddit.com','reddit.com','redd.it'].includes(h)) {
     m = h==='redd.it' ? /^\/([a-z0-9]{4,12})$/i.exec(p)
       : /^\/(?:r\/\w+\/)?(?:comments|gallery)\/([a-z0-9]{4,12})(?:\/.*)?$/i.exec(p);
-    if (m) return post('rd',m[1].toLowerCase(),'https://www.reddit.com/comments/'+m[1].toLowerCase());
-    if (/^\/r\/\w+\/s\/\w+$/.test(p)) return post('rd','short','https://www.reddit.com'+p,true);
+    if (m) {
+      const item=post('rd',m[1].toLowerCase(),'https://www.reddit.com/comments/'+m[1].toLowerCase());
+      if (/^\/r\/\w{1,32}\/comments\/\w{4,12}(?:\/[\w%-]{1,180})?$/i.test(p))
+        item.page='https://www.reddit.com'+p+'/';
+      return item;
+    }
+    if (/^\/(?:r\/\w{1,32}\/)?s\/[\w-]{4,32}$/.test(p)) return post('rd','short','https://www.reddit.com'+p,true);
   }
   if (h==='facebook.com') {
     const id = /^\/(?:reel|[\w.]+\/videos)\/(\d{4,25})$/.exec(p)?.[1]
@@ -79,8 +93,13 @@ export function readLink(input) {
     if (/^\/share\/[rv]\/[\w-]{3,50}$/.test(p)) return post('fb','share','https://www.facebook.com'+p+'/',true);
   }
   if (h==='fb.watch' && /^\/[\w-]{3,32}$/.test(p)) return post('fb','short','https://fb.watch'+p+'/',true);
+  // Public publisher files. Do not accept redirects supplied as query strings.
+  if (url==='https://'+a.host+p && !p.includes('..') && !p.includes('//') &&
+      ((a.host==='assets.science.nasa.gov' && /^\/content\/dam\/science\/cds\/svs\/[a-zA-Z0-9_./-]+\.mp4$/.test(p)) ||
+       (a.host==='download.blender.org' && /^\/(?:peach|durian|movies|demo)\/[a-zA-Z0-9_./-]+\.mp4$/.test(p))))
+    return post('file','direct',url);
   if (url===demo || url==='https://developer.mozilla.org/shared-assets/videos/flower.mp4'
-      || (a.host==='upload.wikimedia.org' && /^\/wikipedia\/commons\/[0-9a-f]\/[0-9a-f]{2}\/[^/]+\.(?:jpe?g|png|webp|mp4)$/i.test(p) && !a.q))
+      || (a.host==='upload.wikimedia.org' && /^\/wikipedia\/commons\/[0-9a-f]\/[0-9a-f]{2}\/[^/]+\.(?:jpe?g|png|webp|mp4)$/i.test(p) && !a.q && !p.includes('..') && !/%(?:2e|2f|5c)/i.test(p) && !url.includes('#')))
     return post('file','direct',url);
   fail('bad');
 }
@@ -114,7 +133,8 @@ function embedded(html, marker) {
   return null;
 }
 const size = (w,h) => (w>0 && h>0 ? Math.min(w,h) : Number(h) || 0);
-const photo = url => ({type:'photo',url});
+// Keep the source file and the chat-sized image separate, including for albums.
+const photo = (url,display) => ({type:'photo',url,...(display && display!==url?{display}:{})});
 const vid = (url,q=0,bytes=0) => ({type:'video',url,q:Number(q)||0,bytes:Number(bytes)||0});
 const best = arr => [...list(arr)].sort((a,b)=>(b?.width||0)-(a?.width||0))[0];
 const urls = a => typeof a==='string' ? [a] : list(a?.urlList || a?.UrlList || a?.url_list);
@@ -179,43 +199,35 @@ function tiktok(html,src) {
   const vs=list(v.bitrateInfo).filter(b=>!b.Format || b.Format.toLowerCase()==='mp4')
     .sort((a,b)=>(a.CodecType==='h264'?0:1)-(b.CodecType==='h264'?0:1) || b.Bitrate-a.Bitrate)
     .map(b=>make(b.PlayAddr,size(b.PlayAddr?.Width,b.PlayAddr?.Height),b.PlayAddr?.DataSize));
-  if (v.downloadAddr) vs.unshift(make(v.downloadAddr,size(v.width,v.height)));
+  if (v.downloadAddr) vs.unshift({...make(v.downloadAddr,size(v.width,v.height)),publishedDownload:true});
   if (v.playAddr) vs.push(make(v.playAddr,size(v.width,v.height)));
   return clean('tt',[],vs);
 }
-function youtube(html,src) {
-  const d=embedded(html,/(?:ytInitialPlayerResponse\s*=\s*|["']ytInitialPlayerResponse["']\s*:\s*)/);
-  if (d?.playabilityStatus?.status && d.playabilityStatus.status!=='OK') fail('restricted');
-  if (!d || d.videoDetails?.videoId!==src.id) fail('missing');
-  if (d.playabilityStatus?.status!=='OK' || d.videoDetails?.isPrivate ||
-      d.microformat?.playerMicroformatRenderer?.isFamilySafe===false) fail('restricted');
-  // Only complete MP4 files with audio. No DASH fragments or ciphered URLs.
-  const vs=list(d.streamingData?.formats).filter(f=>f.url && !f.signatureCipher && !f.cipher &&
-    !f.drmFamilies && /^video\/mp4/i.test(f.mimeType) && (f.audioQuality || f.audioSampleRate || /mp4a/i.test(f.mimeType)))
-    .map(f=>vid(f.url,size(f.width,f.height),f.contentLength));
-  try { return clean('yt',[],vs); }
-  catch {
-    const cover=best(d.videoDetails?.thumbnail?.thumbnails)?.url;
-    return {items:[],variants:[],more:false,cover:allowedMedia('yt',cover)?cover:''};
+function community(html,src) {
+  // Only take attachments belonging to this exact post. Channel avatars and
+  // Open Graph cards can use the same CDN but are not the requested pictures.
+  const d=embedded(html,/(?:ytInitialData\s*=\s*|["']ytInitialData["']\s*(?::|\]\s*=)\s*)/);
+  const stack=[d];
+  for(let n=0;n<25000 && stack.length;n++) {
+    const node=stack.pop();
+    if (!node || typeof node!=='object') continue;
+    const post=node.backstagePostRenderer || node.postRenderer;
+    if(post && post.postId===src.id) {
+      blocked(post);
+      if (post.isMembersOnly || post.isPaid || post.sponsorOnlyBadge || post.isFamilySafe===false) fail('restricted');
+      const a=post.backstageAttachment || post.attachment;
+      const pics=list(a?.postMultiImageRenderer?.images);
+      return clean('yp',(pics.length?pics:[a]).map(x=>{
+        const sizes=list(x?.backstageImageRenderer?.image?.thumbnails)
+          .filter(s=>allowedMedia('yp',s?.url));
+        // The square tiles in an album are crops. Use the full frame.
+        const frame=s=>s?.url.replace(/-c-fcrop64=1,[a-f0-9]{16}(?=-|$)/i,'');
+        return photo(frame(best(sizes)),frame(best(sizes.filter(s=>Math.max(s.width,s.height)<=2048))));
+      }));
+    }
+    for (const value of Object.values(node)) if(value && typeof value==='object') stack.push(value);
   }
-}
-async function youtubePost(html,src,getJSON) {
-  let data;
-  try {data=youtube(html,src);}
-  catch(e) {
-    if(e.message!=='missing') throw e;
-    data={items:[],variants:[],more:false};
-  }
-  if(data.variants.length || data.cover) return data;
-  // oEmbed provides a public thumbnail, not a video file.
-  try {
-    const o=await getJSON('https://www.youtube.com/oembed?url='+encodeURIComponent(src.url)+'&format=json','youtube.com');
-    const cover=o?.thumbnail_url;
-    if (o?.provider_name==='YouTube' && allowedMedia('yt',cover) &&
-        ends(split(cover).host,'ytimg.com') && split(cover).path.split('/')[2]===src.id)
-      data.cover=cover;
-  } catch(e) {if(['restricted','slow'].includes(e.message)) throw e;}
-  return data;
+  fail('missing');
 }
 function instaItem(node) {
   blocked(node); blocked(node.owner); blocked(node.user);
@@ -276,7 +288,8 @@ async function igPost(html,src,get) {
     const body=await page.text();
     if(body.length>7000000) fail('missing');
     const data=igContext(body);
-    if (!data || data.shortcode!==src.id) fail('missing');
+    if (!data) return clean('ig',[staticPhoto(body,src,{readLink,allowedMedia,decode})]);
+    if (data.shortcode!==src.id) fail('missing');
     return instagram(body,src);
   } catch(e) {
     if (e.message==='restricted' || e.message==='slow') throw e;
@@ -340,8 +353,59 @@ function reddit(data,src) {
   const v=t.secure_media?.reddit_video || t.media?.reddit_video;
   if (v?.fallback_url) return {...clean('rd',[],[vid(decode(v.fallback_url),size(v.width,v.height))]), silent:true};
   if (t.post_hint==='image' || /\.(?:png|jpe?g|webp)(?:\?|$)/i.test(t.url))
-    return clean('rd',[photo(decode(t.url_overridden_by_dest || t.url))]);
+    return clean('rd',[photo(decode(t.url_overridden_by_dest || t.url),
+      decode(best(t.preview?.images?.[0]?.resolutions)?.url))]);
   fail('missing');
+}
+async function redditPost(src,fetch) {
+  if (src.url.startsWith('https://i.redd.it/')) return {src,...clean('rd',[photo(src.url)])};
+  let fallback;
+  const card=()=>fallback || {src,items:[],variants:[],reason:'rdCard'};
+  if (src.short || src.page) {
+    const r=await fetch(src.page || src.url,{headers:{Accept:'text/html'}});
+    if (r.url && !ends(split(r.url)?.host || '','reddit.com')) fail('missing');
+    // A network denial is different from a post marked private or adult.
+    // Do not send the link to third-party resolvers. Let Telegram show its own card.
+    if (r.status===403) return card();
+    responseOk(r);
+    const html=await r.text(), m=meta(html);
+    if (/\b(?:over_18|is_nsfw)"?\s*:\s*true|<shreddit-post\b[^>]*\s(?:nsfw|quarantined|removed|is-nsfw)\b|content="adult"/i.test(html)) fail('restricted');
+    const target=m['og:url'] || /<link\b[^>]*rel="canonical"[^>]*href="([^"]+)"/i.exec(html)?.[1] || r.url || src.page;
+    if (!target || src.short && target===src.url) return card();
+    let dest;
+    try {dest=readLink(target);} catch {fail('missing');}
+    if (dest.short || dest.site!=='rd' || !dest.url.includes('/comments/')) fail('missing');
+    if (!src.short && dest.id!==src.id) fail('missing');
+    if (r.url && r.url!==src.url && readLink(r.url).id!==dest.id) fail('missing');
+    src=dest;
+    if (/name="js_challenge"|<title>Just a moment/i.test(html)) return card();
+    const match=/<shreddit-post\b[^>]+>/i.exec(html),tag=match?.[0] || '';
+    const valid=u=>allowedMedia('rd',u) && ['i.redd.it','preview.redd.it'].includes(split(u).host)
+      && /\.(?:jpe?g|png|webp)(?:\?|$)/i.test(u) && !/blur=|obfor=|nsfw|spoiler/i.test(u);
+    if (tag.includes('id="t3_'+dest.id+'"')) {
+      if(tag.includes('post-type="image"')) {
+        const image=decode(/\scontent-href="([^"]+)"/i.exec(tag)?.[1]);
+        if (valid(image)) return {src,...clean('rd',[photo(image)])};
+      }
+      if(tag.includes('post-type="gallery"')) {
+        const body=html.slice(match.index).split('</shreddit-post>')[0];
+        const strip=/<gallery-carousel\b[\s\S]*?<\/gallery-carousel>/i.exec(body)?.[0] || '';
+        const images=Array.from(strip.matchAll(/<img\b[^>]*?\ssrc="([^"]+)"/gi),m=>decode(m[1])).filter(valid);
+        if (images.length>1) return {src,...clean('rd',images.map(u=>photo(u))),preview:true};
+      }
+    }
+    // Use an explicitly attributed preview only if the public post has no full image.
+    const og=m['og:image:secure_url'] || m['og:image'];
+    if (m['og:url'] && valid(og) && !m['og:video'] && !/video/.test(m['og:type']))
+      fallback={src,...clean('rd',[photo(og)]),preview:true};
+  }
+  const r=await fetch(src.url+'/.json?raw_json=1',{headers:{Accept:'application/json'}});
+  if(r.url && !ends(split(r.url)?.host || '','reddit.com')) fail('missing');
+  if(r.status===403) return card();
+  responseOk(r);
+  let data;
+  try {data=await r.json();} catch {return card();}
+  return {src,...reddit(data,src)};
 }
 function facebook(html,src) {
   const vs=[];
@@ -368,6 +432,7 @@ export async function resolve(src, fetch) {
   let data;
   if (src.site==='file') data=clean('file',[src.url.endsWith('.mp4')?vid(src.url):photo(src.url)]);
   else if (src.site==='x') data=twitter(await getJSON('https://api.fxtwitter.com/2/status/'+src.id,'api.fxtwitter.com'),src);
+  else if (src.site==='yt') data=await publicVideo(src,get,getJSON,{readLink,allowedMedia,split,ends,embedded,clean,vid,size,best,list});
   else if (src.site==='px') {
     const base='https://www.pixiv.net/ajax/illust/'+src.id;
     const info=await getJSON(base,'pixiv.net');
@@ -376,15 +441,17 @@ export async function resolve(src, fetch) {
     if (info.body.illustType===2) fail('missing');
     const pages=await getJSON(base+'/pages','pixiv.net');
     if (pages.error) fail('missing');
-    data=clean('px',list(pages.body).map(p=>photo(p.urls?.original || p.urls?.regular)));
-  } else if (src.site==='rd' && !src.short) data=reddit(await getJSON(src.url+'.json','reddit.com'),src);
+    data=clean('px',list(pages.body).map(p=>{
+      const u=p.urls || {};
+      return photo(u.original || u.regular,allowedMedia('px',u.regular)?u.regular:undefined);
+    }));
+  } else if (src.site==='rd') return redditPost(src,fetch);
   else {
     let r=await get(src.url,'text/html');
     if (src.short) {
       const dest=readLink(r.url);
       if (dest.short || dest.site!==src.site) fail('missing');
       src=dest;
-      if (src.site==='rd') return resolve(src,fetch);
     } else if (r.url && r.url!==src.url) {
       let dest;
       try { dest=readLink(r.url); } catch { fail('restricted'); }
@@ -392,9 +459,8 @@ export async function resolve(src, fetch) {
     }
     const html=await r.text();
     if (html.length>7000000) fail('missing');
-    const parsers={tt:tiktok,pin:pinterest,fb:facebook};
+    const parsers={tt:tiktok,pin:pinterest,fb:facebook,yp:community};
     if (src.site==='ig') data=await igPost(html,src,get);
-    else if (src.site==='yt') data=await youtubePost(html,src,getJSON);
     else data=parsers[src.site](html,src);
   }
   return {src,...data};
