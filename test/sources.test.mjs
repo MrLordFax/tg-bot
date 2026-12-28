@@ -171,3 +171,76 @@ test('age-restricted and login-only YouTube players stop without requesting any 
   }),/restricted/);
   assert.equal(n,1);
 });
+
+const postId='Ugkx0123456789abcdefghijklmnopqrstuV';
+const postURL='https://www.youtube.com/post/'+postId;
+const photoURL='https://yt3.ggpht.com/media=s';
+const pic=(k,crop='')=>({backstageImageRenderer:{image:{thumbnails:[512,4096,2048].map(width=>
+  ({url:photoURL+width+crop+'-nd-v1?i='+k,width,height:width}))}}});
+const page=(attachment,opts={})=>'var ytInitialData = '+JSON.stringify({contents:[
+  {backstagePostRenderer:{postId:'another',backstageAttachment:pic(9)}},
+  {backstagePostRenderer:{postId,backstageAttachment:attachment,authorThumbnail:pic(7),...opts}}]})+';</script>';
+test('YouTube community post, mobile link and channel permalink are not videos',async()=>{
+  for(const url of [postURL+'?si=tracking',postURL.replace('www.','m.'),'https://youtube.com/@examples/community?lb='+postId,
+    'https://www.youtube.com/channel/UCrange/posts?x=1&lb='+postId]){
+    const a=readLink('Фото '+url);assert.equal(a.site,'yp');assert.equal(a.url,postURL);
+    const result=await parse(url,page(pic(1)));
+    assert.equal(result.items.length,1);
+    assert.equal(result.items[0].url,photoURL+'4096-nd-v1?i=1');
+    assert.equal(result.items[0].display,photoURL+'2048-nd-v1?i=1');
+  }
+  assert.throws(()=>readLink('https://youtube.com/post/bad'));
+});
+test('YouTube post album uses uncropped frames in attachment order',async()=>{
+  const r=await parse(postURL,page({postMultiImageRenderer:{images:[2,1,4,3].map(i=>pic(i,'-c-fcrop64=1,00000363ffff9fd0'))}}));
+  assert.deepEqual(r.items.map(p=>p.url),[2,1,4,3].map(i=>photoURL+'4096-nd-v1?i='+i));
+});
+test('no YouTube profile pictures, wrong posts, other hosts or restricted media',async()=>{
+  for (const opts of [{ageRestricted:true},{isMembersOnly:true},{isFamilySafe:false},{isPrivate:true}])
+    await assert.rejects(parse(postURL,page(pic(1),opts)),/restricted/);
+  for (const html of [page(pic(1),{postId:'other'}),page(null),page(pic(1)).replaceAll('yt3.ggpht.com','host.invalid')])
+    await assert.rejects(parse(postURL,html),/missing/);
+});
+test('Reddit short permalinks can yield a public photo or fallback to JSON',async()=>{
+  const url='https://www.reddit.com/r/cats/s/ABCDEFG123?from=share';
+  const markup='<link rel="canonical" href="https://www.reddit.com/r/cats/comments/abcde/cat/">';
+  const img='https://i.redd.it/abcdef12345.png';
+  const tag='<shreddit-post id="t3_abcde" post-type="image" content-href="'+img+'">';
+  const r=await parse(url,markup+tag);
+  assert.equal(r.src.id,'abcde');assert.equal(r.items[0].url,img);
+  let requests=[];
+  const q=await resolve(readLink(url),async u=>{requests.push(u);return data(requests.length===1?markup:
+    [{data:{children:[{data:{id:'abcde',url:img,over_18:false}}]}}]);});
+  assert.equal(q.items[0].url,img);
+  assert.deepEqual(requests,['https://www.reddit.com/r/cats/s/ABCDEFG123','https://www.reddit.com/comments/abcde/.json?raw_json=1']);
+  await assert.rejects(parse(url,markup+tag.replace(' id=', ' nsfw id=')),/restricted/);
+  await assert.rejects(parse(url,markup.replace('www.reddit.com','attacker.local')),/missing/);
+});
+test('Reddit HTTP denial returns only the Telegram preview option, restricted posts never do',async()=>{
+  for(const u of ['https://reddit.com/r/cats/s/abcde123','https://redd.it/abcde']) {
+    const info=await resolve(readLink(u),async()=>new Response('',{status:403}));
+    assert.equal(info.reason,'rdCard');assert.deepEqual(info.items,[]);
+  }
+  const img='https://i.redd.it/abcdef12345.png';
+  assert.equal((await resolve(readLink(img+'?x=1'),async()=>assert.fail())).items[0].url,img);
+  assert.throws(()=>readLink(img.replace('i.redd.it','i.redd.it.test')));
+  await assert.rejects(parse('https://redd.it/abcde',[{data:{children:[{data:{id:'abcde',over_18:true,url:img}}]}}]),/restricted/);
+});
+test('Reddit public HTML gallery stays within the post even without a JSON endpoint',async()=>{
+  const url='https://www.reddit.com/r/cats/comments/abcde/cats/';
+  const tag='<shreddit-post id="t3_abcde" post-type="gallery">';
+  const img=i=>'<img src="https://preview.redd.it/cat'+i+'.jpg?width=800&amp;s=123">';
+  const html=tag+img(9)+'<gallery-carousel>'+img(1)+img(2)+'</gallery-carousel></shreddit-post>'+img(8);
+  const r=await parse(url,html);assert.equal(r.preview,true);
+  assert.deepEqual(r.items.map(i=>i.url),[1,2].map(i=>'https://preview.redd.it/cat'+i+'.jpg?width=800&s=123'));
+});
+test('Reddit can use its attributed preview after an unavailable JSON endpoint',async()=>{
+  const u='https://www.reddit.com/r/cats/comments/abcde/cats/';
+  const meta='<meta property="og:url" content="'+u+'"><meta property="og:image" content="https://preview.redd.it/cat.jpg?a=123">';
+  const go=h=>resolve(readLink(u),async v=>v===u?data(h):new Response('',{status:403}));
+  assert.equal((await go(meta)).preview,true);
+  for(const s of ['https://bad.example/cat.jpg','https://preview.redd.it/cat.jpg?blur=3','https://i.redd.it/avatar.svg'])
+    assert.equal((await go(meta.replace('https://preview.redd.it/cat.jpg?a=123',s))).reason,'rdCard');
+  await assert.rejects(go(meta.replace('abcde','abcdf')),/missing/);
+  assert.equal((await go('<input name="js_challenge">')).reason,'rdCard');
+});

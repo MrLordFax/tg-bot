@@ -28,6 +28,13 @@ function setup(fetch=async()=>{throw Error('unexpected request');},config={},cus
   const actions=()=>last().reply_markup.inline_keyboard.flat().map(b=>b.callback_data).filter(Boolean);
   return {bot,kv,cache,calls,say,click,last,actions};
 }
+const box=(name,...values)=>{
+  const len=8+values.reduce((n,x)=>n+x.length,0);
+  const buf=Buffer.alloc(len);buf.writeUInt32BE(len);buf.write(name,4);
+  let p=8;for(const data of values){buf.set(data,p);p+=data.length;}return buf;
+};
+const track=name=>box('trak',box('mdia',box('hdlr',Buffer.alloc(8),Buffer.from(name))));
+const testClip=(withAudio=true)=>Buffer.concat([box('ftyp',Buffer.from('isom')),box('moov',track('vide'),...(withAudio?[track('soun')]:[])),box('mdat',Buffer.from('data'))]);
 const x='https://x.com/test/status/123456';
 const image=n=>'https://pbs.twimg.com/'+n+'.jpg';
 const pics=n=>async()=>Response.json({status:{media:{all:Array.from({length:n},(_,i)=>({type:'photo',url:image(i)}))}}});
@@ -87,7 +94,7 @@ test('reject text streams, HTML served as media and oversized downloads',async()
   assert.match(a.last().text,/не получил файл/);
 });
 test('Telegram cannot fetch URL, retry with original bytes',async()=>{
-  const a=setup(async()=>new Response(new Uint8Array([0,0,0,24,102,116,121,112])),{},
+  const a=setup(async()=>new Response(testClip()),{},
     {sendVideo:({video})=>{if(typeof video==='string')throw {code:400};return {video:{file_id:'v'}};}});
   await a.say('/test');await a.click(a.actions()[0]);
   assert.equal(a.last('sendVideo').video.type,'video/mp4');
@@ -147,7 +154,7 @@ test('TikTok sends MP4 bytes, uses a published mirror on 5xx, and stops on denia
       })+'</script>');
       assert.equal(opts.headers.Referer,'https://www.tiktok.com/');
       if(url===urlList[0])return new Response('',{status});
-      return new Response(new Uint8Array([0,0,0,24,102,116,121,112]));
+      return new Response(testClip());
     });
     await a.say(u);await a.click(a.actions()[0]);
     if(status===403){assert.equal(calls.length,2);assert.equal(a.last('sendVideo'),undefined);}
@@ -181,4 +188,185 @@ test('disallowed YouTube videos do not get extra buttons or services',async()=>{
  await a.say('https://youtube.com/shorts/abcdefghijk');const edit=a.last('editMessageText');
  assert.equal(edit.message_id,21);assert.match(edit.text,/ограничен/);
  assert.ok(edit.link_preview_options.is_disabled);assert.ok(!edit.reply_markup.inline_keyboard.flat().some(b=>b.text.includes('↓')));
+});
+
+const jpeg=()=>new Response(Uint8Array.of(255,216,255,217));
+const orig='https://pbs.twimg.com/media/Test-A.jpg?name=orig';
+const display=orig;
+const xImage=()=>Response.json({status:{media:{all:[{type:'photo',url:orig}]}}});
+test('X keeps the original address and separate photo and document caches',async()=>{
+  const urls=[];
+  const a=setup(async u=>{urls.push(u);return u===orig?jpeg():xImage();});
+  await a.say(x);const [p,d]=a.actions();
+  await a.cache.set('busy:1:'+p.split(':')[1]+':doc','pending');
+  await a.click(p); assert.equal(a.last('sendPhoto').photo,display);
+  await a.cache.delete('busy:1:'+p.split(':')[1]+':doc');
+  await a.click(d);assert.equal(a.last('sendDocument').document.type,'image/jpeg');
+  assert.equal(urls.at(-1),orig);
+  await a.click(p);await a.click(d);
+  assert.equal(a.last('sendPhoto').photo,'b');assert.equal(a.last('sendDocument').document,'d');
+});
+test('X sends photo bytes after an explicit URL rejection and refuses HTML',async()=>{
+  for(const ok of [true,false]){
+    const a=setup(async u=>u===display?(ok?jpeg():new Response('<html>')):xImage(),{},{
+      sendPhoto:({photo})=>{if(typeof photo==='string')throw {code:400};return {photo:[{file_id:'pic'}]};}
+    });
+    await a.say(x);await a.click(a.actions()[0]);
+    assert.equal(a.calls.filter(c=>c[0]==='sendPhoto').length,ok?2:1);
+    assert.equal(a.last('sendDocument'),undefined);
+    if(ok)assert.equal(a.last('sendPhoto').photo.type,'image/jpeg');
+  }
+});
+test('Pixiv photo uses regular bytes with referer, document uses original bytes',async()=>{
+  const base='https://i.pximg.net/', requests=[];
+  const a=setup(async(u,opts)=>{
+    if(u.startsWith(base)){requests.push([u,opts?.headers?.Referer]);return jpeg();}
+    return Response.json({body:u.endsWith('/pages')?[{urls:{regular:base+'r.jpg',original:base+'o.jpg'}}]:{id:'123456',xRestrict:0}});
+  });
+  await a.say('https://pixiv.net/en/artworks/123456');const [p,d]=a.actions();
+  await a.click(p);await a.click(d);
+  assert.equal(a.last('sendPhoto').photo.type,'image/jpeg');
+  assert.equal(a.last('sendDocument').document.type,'image/jpeg');
+  assert.deepEqual(requests,['r','o'].map(k=>[base+k+'.jpg','https://www.pixiv.net/']));
+});
+test('Reddit network denial shows a native card without pretending to send an attachment',async()=>{
+  const a=setup(async()=>new Response('',{status:403}));
+  await a.say('https://www.reddit.com/r/cats/s/ABCDE1234');
+  assert.equal(a.last().link_preview_options.prefer_large_media,true);
+  assert.match(a.last().text,/i\.redd\.it/);assert.equal(a.actions().length,1);
+  assert.equal(a.last('sendPhoto'),undefined);
+});
+test('Telegram album retries only an explicit 400 with actual uploads',async()=>{
+  for(const code of [400,429,500]){
+    let n=0;
+    const a=setup(async u=>u.startsWith('https://pbs.twimg.com/')?jpeg():pics(2)(),{},{
+      sendMediaGroup:({media})=>{if(++n===1)throw {code};return media.map(()=>({photo:[{file_id:'z'}]}));}
+    });
+    await a.say(x);await a.click(a.actions()[0]);
+    assert.equal(n,code===400?2:1);
+    if(code===400)assert.equal(a.last('sendMediaGroup').media[1].media.type,'image/jpeg');
+  }
+});
+test('Telegram text links with a post and no plain URL work',async()=>{
+  const a=setup(pics(1));
+  await a.bot.message({chat:{type:'private',id:1},from:{id:1},text:'post',entities:[{type:'text_link',url:x}]});
+  assert.equal(a.last().text,'X');
+});
+test('Direct Reddit images have a functioning photo action and original link without duplicate buttons',async()=>{
+  const a=setup(),url='https://i.redd.it/abcdef12345.jpeg';
+  await a.say(url);
+  const buttons=a.last().reply_markup.inline_keyboard.flat();
+  assert.equal(buttons.filter(b=>b.url===url).length,1);
+  assert.equal(buttons.some(b=>b.text==='Файлом'),false);
+  await a.click(a.actions()[0]);
+  assert.equal(a.last('sendPhoto').photo,url);
+});
+test('Screenshots without a post link get a specific answer',async()=>{
+  const a=setup();
+  await a.bot.message({chat:{type:'private',id:1},from:{id:1},photo:[{}]});
+  assert.match(a.last().text,/скриншот/);
+});
+test('Denied YouTube file is not sent as video and the direct URL is not exposed',async()=>{
+  const a=setup(async u=>u.startsWith('https://r1.googlevideo.com/')?new Response('',{status:403}):
+    new Response('var ytInitialPlayerResponse = '+JSON.stringify({playabilityStatus:{status:'OK'},
+      videoDetails:{videoId:'abcdefghijk'},streamingData:{formats:[{mimeType:'video/mp4',audioQuality:'medium',url:'https://r1.googlevideo.com/test'}]}})));
+  await a.say('https://youtube.com/shorts/abcdefghijk');
+  await a.click(a.actions()[0]);
+  assert.equal(a.last('sendVideo'),undefined);assert.match(a.last().text,/YouTube ограничил/);
+  assert.doesNotMatch(JSON.stringify(a.calls),/googlevideo/);
+});
+test('A short with a single small MP4 goes straight to the chat and can be sent again from cache',async()=>{
+  const mp4='https://r1.googlevideo.com/clip';
+  const a=setup(async u=>new Response('var ytInitialPlayerResponse = '+JSON.stringify({
+    playabilityStatus:{status:'OK'},videoDetails:{videoId:'abcdefghijk',lengthSeconds:'180'},
+    streamingData:{formats:[{url:mp4,width:360,height:640,mimeType:'video/mp4',audioQuality:'medium',contentLength:'123456'}]}
+  })),{},{sendMessage:p=>({message_id:111,reply_markup:p.reply_markup})});
+  await a.say('https://youtube.com/shorts/abcdefghijk');
+  assert.equal(a.last('sendVideo').video,mp4);
+  const edit=a.last('editMessageText');
+  assert.match(edit.text,/Видео отправлено/);
+  await a.click(edit.reply_markup.inline_keyboard[0][0].callback_data);
+  assert.equal(a.last('sendVideo').video,'v');
+});
+test('A denied short gets an honest final message and no failed quality button',async()=>{
+  const a=setup(async u=>u.startsWith('https://r1.googlevideo.com/')?new Response('',{status:403}):
+    new Response('var ytInitialPlayerResponse = '+JSON.stringify({playabilityStatus:{status:'OK'},
+    videoDetails:{videoId:'abcdefghijk',lengthSeconds:'12'},streamingData:{formats:[{mimeType:'video/mp4',audioQuality:'medium',contentLength:'8000',url:'https://r1.googlevideo.com/clip'}]}})),
+    {},{sendMessage:p=>({message_id:111,reply_markup:p.reply_markup}),sendVideo:()=>{throw {code:400}}});
+  await a.say('https://youtube.com/shorts/abcdefghijk');
+  const edit=a.last('editMessageText');assert.match(edit.text,/ограничил/);
+  assert.ok(!edit.reply_markup.inline_keyboard.flat().some(b=>b.text.includes('↓')));
+});
+test('A publisher MP4 is a separate opt-in choice and no third party gets the YouTube URL',async()=>{
+  const link='https://assets.science.nasa.gov/content/dam/science/cds/svs/sample/clip.mp4';
+  const calls=[],file=testClip();
+  const a=setup(async(url,opts)=>{
+    calls.push(url);
+    if(url===link) {
+      assert.ok(opts.headers.Range);assert.equal(opts.headers.Referer,undefined);
+      return new Response(file);
+    }
+    return new Response('var ytInitialPlayerResponse = '+JSON.stringify({playabilityStatus:{status:'OK'},
+      videoDetails:{videoId:'abcdefghijk',lengthSeconds:'120',shortDescription:'Download video: '+link}}));
+  },{}, {sendVideo:({video})=>{if(typeof video==='string')throw {code:400};return {video:{file_id:'saved'}};}});
+  await a.say('https://youtu.be/abcdefghijk');
+  assert.ok(!calls.includes(link));
+  const choice=a.actions().find(k=>k.endsWith(':publisher'));
+  assert.ok(choice);
+  await a.click(choice);
+  assert.equal(calls.at(-1),link);
+  assert.deepEqual(Buffer.from(a.last('sendVideo').video.bytes),file);
+});
+test('Single X clip with unknown size uses ranges and allows a silent MP4',async()=>{
+  const file=testClip(false),link='https://video.twimg.com/post.mp4';
+  const a=setup(async(url,opts)=>{
+    if(url!==link)return Response.json({status:{media:{all:[{type:'gif',url:link}]}}});
+    const offset=Number(opts.headers.Range.match(/=(\d+)/)[1]);
+    const end=Math.min(file.length-1,offset+49);
+    return new Response(file.subarray(offset,end+1),{status:206,headers:{'content-range':'bytes '+offset+'-'+end+'/'+file.length}});
+  },{}, {sendVideo:({video})=>{if(typeof video==='string')throw {code:400};return {video:{file_id:'saved'}};}});
+  await a.say(x);await a.click(a.actions()[0]);
+  assert.deepEqual(Buffer.from(a.last('sendVideo').video.bytes),file);
+});
+
+test('A public TikTok download address may be sent by Telegram with no additional fetch',async()=>{
+  const url='https://www.tiktok.com/@test/video/123456789',file='https://v16.tiktok.com/file.mp4';
+  const a=setup(async u=>{
+    assert.equal(u,url);
+    const itemStruct={id:'123456789',videoControl:{allowDownload:true},video:{downloadAddr:file,width:720,height:1280}};
+    return new Response('<script id="__UNIVERSAL_DATA_FOR_REHYDRATION__">'+JSON.stringify({
+      __DEFAULT_SCOPE__:{'webapp.video-detail':{itemInfo:{itemStruct}}}})+'</script>');
+  });
+  await a.say(url);await a.click(a.actions()[0]);assert.equal(a.last('sendVideo').video,file);
+});
+test('TikTok and YouTube refusals update the original keyboard and invalidate stale quality indexes',async()=>{
+  for(const tiktok of [true,false]){
+    const link=tiktok?'https://www.tiktok.com/@test/video/123456789':'https://youtube.com/shorts/abcdefghijk';
+    const sizes=[720,360];let n=0;
+    const a=setup(async u=>{
+      if(tiktok && u===link){
+        const video={bitrateInfo:sizes.map(q=>({PlayAddr:{UrlList:['https://v16.tiktok.com/v'+q+'.mp4'],Height:q,Width:q}}))};
+        const itemStruct={id:'123456789',video};
+        return new Response('<script id="__UNIVERSAL_DATA_FOR_REHYDRATION__">'+JSON.stringify({__DEFAULT_SCOPE__:{'webapp.video-detail':{itemInfo:{itemStruct}}}})+'</script>');
+      }
+      if(!tiktok && u.includes('youtube.com'))return new Response('var ytInitialPlayerResponse = '+JSON.stringify({
+        playabilityStatus:{status:'OK'},videoDetails:{videoId:'abcdefghijk',lengthSeconds:'60'},
+        streamingData:{formats:sizes.map(q=>({mimeType:'video/mp4',audioQuality:'medium',url:'https://r1.googlevideo.com/clip'+q,height:q}))}
+      }));
+      n++;return new Response('',{status:403});
+    });
+    await a.say(link);
+    const pick=key=>a.bot.callback({message:{message_id:70,chat:{id:1,type:'private'}},from:{id:1},id:'cb',data:key});
+    const before=a.calls.filter(([k])=>k==='sendMessage').length;
+    const old=a.actions()[0];await pick(old);
+    const first=a.last('editMessageText');
+    assert.equal(first.message_id,70);assert.match(first.text,/720p/);
+    assert.ok(first.link_preview_options.prefer_large_media);
+    const remaining=first.reply_markup.inline_keyboard.flat().filter(x=>x.text.includes('↓'));
+    assert.equal(remaining.length,1);assert.match(remaining[0].text,/360p/);
+    await pick(remaining[0].callback_data);
+    assert.ok(!a.last('editMessageText').reply_markup.inline_keyboard.flat().some(x=>x.text.includes('↓')));
+    assert.equal(a.calls.filter(([k])=>k==='sendMessage').length,before);
+    await pick(old);assert.equal(n,2);assert.match(a.last().text,/устарела/);
+  }
 });
