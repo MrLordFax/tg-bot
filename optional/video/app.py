@@ -17,7 +17,7 @@ SECRET = os.getenv("MEDIA_SECRET", "")
 ROOT = Path(tempfile.mkdtemp(prefix="media-"))
 LOCK = threading.Lock()
 JOBS = {}
-MAX = 19_000_000  # Below the 20 MB Bot API URL limit.
+MAX = 50_000_000  # Larger videos use validated byte ranges and a Bot API upload.
 CAPS = (360, 480, 720, 1080)
 TTL = 600
 URL = re.compile(
@@ -37,17 +37,18 @@ def arguments(url, cap):
     if not valid(url, cap):
         raise ValueError("Invalid public post URL or quality")
     # The short edge sets the quality for vertical and horizontal clips.
-    bound = f"[height<={cap}][filesize<={MAX}]"
-    narrow = f"[width<={cap}][filesize<={MAX}]"
+    # A combined file has the full budget. Reserve space for up to 5 MB
+    # of AAC plus MP4 overhead when merging separate tracks.
     combined = "b[ext=mp4][protocol=https]"
     video = "bv[ext=mp4][vcodec^=avc1][protocol=https]"
     audio = "+ba[ext=m4a][acodec^=mp4a][protocol=https][filesize<=?5000000]"
-    choices = [
-        combined + bound, combined + narrow,
-        video + bound + audio, video + narrow + audio,
-        combined + f"[height<={cap}]", combined + f"[width<={cap}]",
-        video + f"[height<={cap}]" + audio, video + f"[width<={cap}]" + audio,
-    ]
+    choices = []
+    for unknown in ("", "?"):
+        for axis in ("height", "width"):
+            dimensions = f"[{axis}<={cap}]"
+            single = combined + dimensions + f"[filesize<={unknown}{MAX}]"
+            tracks = video + dimensions + f"[filesize<={unknown}{MAX - 5_500_000}]" + audio
+            choices.extend([tracks, single] if cap > 360 else [single, tracks])
     filters = "!is_live & !has_drm & age_limit<=?0 & availability=?public"
     if "youtube.com/" in url:
         filters = "!is_live & !has_drm & age_limit=0 & availability=public"
@@ -72,8 +73,12 @@ def execute(args, folder):
             if time.monotonic() > end:
                 return "service"
             files = list(folder.glob("*"))
-            if any(f.stat().st_size > MAX for f in files if f.is_file()):
-                return "big"
+            for file in files:
+                try:
+                    if file.stat().st_size > MAX:
+                        return "big"
+                except FileNotFoundError:  # FFmpeg or yt-dlp renamed a completed part.
+                    continue
             time.sleep(0.25)
         return None if proc.returncode == 0 else "missing"
     finally:

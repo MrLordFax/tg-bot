@@ -25,6 +25,17 @@ class TestWorker(unittest.TestCase):
             self.assertFalse(app.valid(other, 360))
         self.assertFalse(app.valid(url, 4000))
 
+    def test_quality_and_budget(self):
+        for cap in app.CAPS:
+            cmd = app.arguments("https://www.youtube.com/watch?v=abcdefghijk", cap)
+            self.assertEqual(cmd[cmd.index("--max-filesize") + 1], "50000000")
+            fmt = cmd[cmd.index("--format") + 1]
+            self.assertIn(f"[width<={cap}]", fmt)
+            self.assertIn(f"[height<={cap}]", fmt)
+            self.assertIn("filesize<=44500000", fmt)
+            self.assertIn("filesize<=?50000000", fmt)
+            self.assertTrue(fmt.startswith("b[" if cap == 360 else "bv["))
+
     def test_private_job(self):
         srv = app.ThreadingHTTPServer(("127.0.0.1", 0), app.Handler)
         thread = threading.Thread(target=srv.serve_forever, daemon=True)
@@ -71,6 +82,18 @@ class TestWorker(unittest.TestCase):
         self.assertEqual(code, 200)
         self.assertEqual(len(body), status["bytes"])
         self.assertEqual(call(path, headers={"Range": "bytes=4-7"}), (206, b"ftyp"))
+        self.assertEqual(call(path, headers={"Range": "bytes=8-7"})[0], 416)
+        self.assertEqual(call(path, headers={"Range": f"bytes={len(body)}-"})[0], 416)
+        # Pad with a legal MP4 free box to test the exact boundary without
+        # storing a large fixture or contacting a video site.
+        movie = app.ROOT / key / "clip.mp4"
+        with movie.open("ab") as f:
+            f.write((app.MAX - len(body)).to_bytes(4, "big") + b"free")
+            f.truncate(app.MAX)
+        result = app.inspect_media(movie, 360)
+        self.assertEqual(result.get("bytes"), 50_000_000)
+        app.JOBS[key] = (time.monotonic() + 10, result)
+        self.assertEqual(call(path, headers={"Range": "bytes=49999996-"}), (206, bytes(4)))
         app.JOBS[key] = (0, status)
         app.sweep()
         self.assertEqual(call(path)[0], 404)
